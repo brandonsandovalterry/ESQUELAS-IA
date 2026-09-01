@@ -34,6 +34,7 @@ Esquema esperado:
     "numeroPartida": string|null,
     "fechaPresentacion": string|null,
     "montoInscripcion": string|null,
+    "montoCobrado": string|null,
     "montoDevolucion": string|null,
     "fechaInscripcion": string|null,
     "nombreRegistrador": string|null
@@ -46,6 +47,7 @@ Pistas:
 - “PARTIDA N° xxxxxxxx” en el bloque del ACTO.
 - “Fecha de Presentación : dd/mm/aaaa” junto al título.
 - “Derechos pagados : S/ xxx.xx” => montoInscripcion.
+- “Derechos cobrados : S/ xxx.xx” => montoCobrado.
 - “Derechos por devolver : S/ xx.xx” => montoDevolucion.
 - La fecha final aparece como “CIUDAD, 24 de Octubre de 2025.” (convierte a dd/MM/yyyy).
 - El nombre del Registrador está en la firma inferior.
@@ -60,6 +62,7 @@ class AnotacionData(BaseModel):
     numeroPartida: Optional[str] = None
     fechaPresentacion: Optional[str] = None
     montoInscripcion: Optional[str] = None
+    montoCobrado: Optional[str] = None
     montoDevolucion: Optional[str] = None
     fechaInscripcion: Optional[str] = None
     nombreRegistrador: Optional[str] = None
@@ -81,7 +84,10 @@ def norm_amount(s: Optional[str]) -> Optional[str]:
     raw = s.strip().upper().replace("S/.", "").replace("S/", "").replace("SOLES", "").strip()
     # 1.234,56 -> 1234.56 ; 1,234.56 -> 1234.56 ; 320.00 -> 320.00
     if raw.count(',') == 1 and raw.count('.') >= 1:
-        pass  # en-US
+        if raw.rfind(',') > raw.rfind('.'):
+            raw = raw.replace('.', '').replace(',', '.')
+        else:
+            raw = raw.replace(',', '')
     elif raw.count(',') == 1 and raw.count('.') == 0:
         raw = raw.replace('.', '').replace(',', '.')
     else:
@@ -166,6 +172,7 @@ async def extract_anotacion(file_content: bytes, content_type: str, model_overri
         # Normalizaciones
         d = validated.data
         d.montoInscripcion = norm_amount(d.montoInscripcion)
+        d.montoCobrado     = norm_amount(d.montoCobrado)
         d.montoDevolucion  = norm_amount(d.montoDevolucion)
         d.fechaPresentacion = norm_date_ddmmyyyy(d.fechaPresentacion)
         d.fechaInscripcion  = norm_date_ddmmyyyy(d.fechaInscripcion)
