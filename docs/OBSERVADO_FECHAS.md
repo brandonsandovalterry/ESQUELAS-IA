@@ -12,8 +12,13 @@ con los campos anteriores en la misma llamada de IA. No cambia parámetros ni
 campos obligatorios y los consumidores anteriores mantienen su contrato.
 
 Perú Notarial usa esta emisión para vincular un observado con el día del hito
-oficial y sigue guardando `fechaObservacion` como plazo de subsanación. Un PDF
-sin emisión verificable o con fecha contradictoria permanece pendiente. Las
+oficial y sigue guardando `fechaObservacion` como plazo de subsanación. Una
+fecha impresa contradictoria permanece pendiente. Si la API informa
+`fechaEmision:null`, el consumidor puede vincularla exclusivamente cuando el
+historial oficial completo y no truncado contiene una sola observación y la
+descarga devuelve un único PDF de ese título. Perú Notarial firma ese vínculo
+oficial sin inventar fecha impresa. Varias observaciones, varios candidatos o
+una identidad contradictoria impiden usar esa correspondencia. Las
 extracciones antiguas sin ese campo se actualizan una sola vez cuando se requiere
 esa prueba; las posteriores verificaciones reutilizan la extracción firmada.
 
