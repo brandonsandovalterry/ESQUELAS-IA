@@ -31,6 +31,7 @@ Esquema esperado:
   "data": {
     "anioTitulo": string|null,
     "numeroTitulo": string|null,
+    "fechaEmision": string|null,
     "fechaObservacion": string|null,
     "fechaVencimiento": string|null,
     "montoLiquidado": string|null
@@ -39,6 +40,8 @@ Esquema esperado:
 
 Pistas:
 - “Número de título : aaaa-nnnnnnnn” → año y número de título (correlativo).
+- La fecha de emisión propia de la esquela (por ejemplo “LIMA, 25 de noviembre de 2026” al pie, o “Fecha de observación”) → fechaEmision.
+- fechaEmision NO es la presentación, vencimiento ni el plazo para subsanar. Si no aparece una fecha de emisión explícita, devuelve null.
 - “Subsanar y pagar mayor derecho hasta el:” → fechaObservacion.
 - “Fecha de vencimiento:” → fechaVencimiento.
 - “Derechos pendientes de pago” o “Monto liquidado” → montoLiquidado (ej. “S/ 8.90”).
@@ -48,6 +51,7 @@ Pistas:
 class ObservadoData(BaseModel):
     anioTitulo: Optional[str] = None
     numeroTitulo: Optional[str] = None
+    fechaEmision: Optional[str] = None  # Emisión propia, no plazo de subsanación.
     fechaObservacion: Optional[str] = None  # dd/MM/yyyy
     fechaVencimiento: Optional[str] = None  # dd/MM/yyyy
     montoLiquidado: Optional[str] = None    # "###.##"
@@ -238,6 +242,7 @@ async def extract_observado(
         # ✅ REGLA OBLIGATORIA: numeroTitulo NO puede incluir el año ni guiones
         d.anioTitulo, d.numeroTitulo = _norm_titulo(d.anioTitulo, d.numeroTitulo)
 
+        d.fechaEmision = _norm_date_ddmmyyyy(d.fechaEmision)
         d.fechaObservacion = _norm_date_ddmmyyyy(d.fechaObservacion)
         d.fechaVencimiento = _norm_date_ddmmyyyy(d.fechaVencimiento)
         d.montoLiquidado = _norm_amount(d.montoLiquidado)
