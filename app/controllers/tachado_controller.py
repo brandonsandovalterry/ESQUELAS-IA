@@ -1,5 +1,6 @@
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
@@ -12,6 +13,7 @@ Analiza una ESQUELA DE Tacha (tacha especial / tacha por caducidad) y devuelve S
 Reglas:
 - NUNCA incluyas texto fuera del JSON.
 - Si un dato no está visible, usa null (no inventes).
+- Un importe explícito de cero es válido: devuelve "0.00"; no lo confundas con null.
 - Formato objetivo: numero de título como string tal cual aparece (aaaa-nnnnnnnn).
 - 'Derechos por devolver' como monto string con 2 decimales (ej: "37.20").
 
@@ -31,26 +33,28 @@ Pistas de extracción:
 - Ignora otros montos (pagados, cobrados). SOLAMENTE 'Derechos por devolver'.
 """
 
-def _to_float_2(monto: str | None) -> float:
-    if not monto:
-        return 0.0
-    s = monto.strip()
-
-    # Normalizaciones frecuentes: "S/ 37.20 soles", "S/. 37,20", "S/37.20"
-    s = s.replace("S/.", "S/").replace("s/.", "s/").replace("soles", "").replace("SOLes", "")
-    # Conserva dígitos y separador decimal (coma o punto)
-    s = re.sub(r"[^0-9,\.]", "", s)
-    if s.count(",") == 1 and s.count(".") == 0:
+def _amount_or_none(monto: str | int | float | None) -> float | None:
+    if isinstance(monto, bool) or not isinstance(monto, (str, int, float)):
+        return None
+    s = re.sub(r"^S/\.?\s*", "", str(monto).strip(), flags=re.IGNORECASE)
+    s = re.sub(r"\s*soles$", "", s, flags=re.IGNORECASE).strip()
+    if re.fullmatch(r"\d+,\d{1,2}", s):
         s = s.replace(",", ".")
-    # Si quedaron múltiples puntos, quita todo menos el último
-    if s.count(".") > 1:
-        parts = re.findall(r"\d+", s)
-        if len(parts) >= 2:
-            s = parts[0] + "." + parts[1]
+    if not re.fullmatch(r"\d+(?:,\d{3})*(?:\.\d{1,2})?", s):
+        return None
     try:
-        return round(float(s), 2)
-    except Exception:
-        return 0.0
+        value = Decimal(s.replace(",", ""))
+        if not value.is_finite() or value < 0 or value > Decimal("9999999999.99"):
+            return None
+        return float(value.quantize(Decimal("0.01")))
+    except InvalidOperation:
+        return None
+
+
+def _to_float_2(monto: str | None) -> float:
+    # Compatibilidad numérica del API anterior; la presencia viaja por separado.
+    value = _amount_or_none(monto)
+    return value if value is not None else 0.0
 
 async def extract_tachado(file_content: bytes, content_type: str, model_override: str | None, max_pages: int):
     is_pdf = (content_type.lower() == "application/pdf")
@@ -87,13 +91,14 @@ async def extract_tachado(file_content: bytes, content_type: str, model_override
         numero = data["data"].get("numeroTitulo")
         devolver_raw = data["data"].get("derechosPorDevolver")
 
-        devolver_num = _to_float_2(devolver_raw)
+        devolver_num = _amount_or_none(devolver_raw)
 
         normalized = {
             "documentType": "tacha",
             "data": {
                 "numeroTitulo": numero if numero else None,
-                "derechosPorDevolver": devolver_num  # decimal; 0.0 si no aparece
+                "derechosPorDevolver": devolver_num if devolver_num is not None else 0.0,
+                "derechosPorDevolverConfirmado": devolver_num is not None,
             }
         }
         return JSONResponse(normalized)
