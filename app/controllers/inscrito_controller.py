@@ -32,6 +32,7 @@ Esquema esperado:
     "oficinaRegistral": string|null,
     "seccionRegistral": string|null,
     "numeroPartida": string|null,
+    "partidasInscritas": [string]|null,
     "fechaPresentacion": string|null,
     "montoInscripcion": string|null,
     "montoCobrado": string|null,
@@ -45,6 +46,10 @@ Pistas:
 - “TITULO N° : aaaa-nnnnnnn” → año y número de título.
 - “OFICINA REGISTRAL ...” arriba.
 - “PARTIDA N° xxxxxxxx” en el bloque del ACTO.
+- partidasInscritas: TODOS los números de partida del bloque de ACTOS INSCRITOS,
+  como strings, sin duplicados. Incluye cada fila aunque el acto se repita.
+  No uses antecedentes, referencias del texto ni números de asiento como partidas.
+  Conserva numeroPartida para compatibilidad; si no se ve el bloque devuelve null.
 - “Fecha de Presentación : dd/mm/aaaa” junto al título.
 - “Derechos pagados : S/ xxx.xx” => montoInscripcion.
 - “Derechos cobrados : S/ xxx.xx” => montoCobrado.
@@ -60,6 +65,7 @@ class AnotacionData(BaseModel):
     oficinaRegistral: Optional[str] = None
     seccionRegistral: Optional[str] = None
     numeroPartida: Optional[str] = None
+    partidasInscritas: Optional[List[str]] = None
     fechaPresentacion: Optional[str] = None
     montoInscripcion: Optional[str] = None
     montoCobrado: Optional[str] = None
@@ -133,6 +139,18 @@ def _repair_json_block(txt: str) -> dict:
             return json.loads(txt[start:end+1])
         raise
 
+def norm_partidas(values: Optional[List[str]]) -> Optional[List[str]]:
+    if not values or len(values) > 100:
+        return None
+    result = []
+    for value in values:
+        value = value.strip().upper()
+        if not re.fullmatch(r"P?\d{4,12}", value):
+            return None
+        if value not in result:
+            result.append(value)
+    return result
+
 # ---------- Controlador ----------
 async def extract_anotacion(file_content: bytes, content_type: str, model_override: Optional[str], max_pages: int):
     """
@@ -176,6 +194,7 @@ async def extract_anotacion(file_content: bytes, content_type: str, model_overri
         d.montoDevolucion  = norm_amount(d.montoDevolucion)
         d.fechaPresentacion = norm_date_ddmmyyyy(d.fechaPresentacion)
         d.fechaInscripcion  = norm_date_ddmmyyyy(d.fechaInscripcion)
+        d.partidasInscritas = norm_partidas(d.partidasInscritas)
 
         return JSONResponse(validated.model_dump())
 
